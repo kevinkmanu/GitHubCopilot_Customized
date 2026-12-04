@@ -134,6 +134,12 @@ Use VS Code command palette:
 - [Detailed Architecture](./docs/architecture.md)
 - [Build Instructions](./docs/build.md)
 
+The Products page supports combined name/description search, supplier and displayed-price
+filters, and pagination. The catalog does not currently have product categories. The
+`GET /api/products/discover` endpoint accepts `search`, `supplierId`, `minPrice`,
+`maxPrice`, `page`, and `pageSize`; it returns `products`, `total`, `page`, and
+`pageSize`. The existing `GET /api/products` response remains unchanged.
+
 ---
 
 ## 🙌 Acknowledgements

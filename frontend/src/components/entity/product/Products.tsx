@@ -16,23 +16,57 @@ interface Product {
   discount?: number;
 }
 
-const fetchProducts = async (): Promise<Product[]> => {
-  const { data } = await axios.get(`${api.baseURL}${api.endpoints.products}`);
-  return data;
-};
+interface ProductPage {
+  products: Product[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+interface Supplier {
+  supplierId: number;
+  name: string;
+}
 
 export default function Products() {
   const [quantities, setQuantities] = useState<Record<number, number>>({});
   const [searchTerm, setSearchTerm] = useState('');
+  const [supplierId, setSupplierId] = useState('');
+  const [minPrice, setMinPrice] = useState('');
+  const [maxPrice, setMaxPrice] = useState('');
+  const [page, setPage] = useState(1);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [showModal, setShowModal] = useState(false);
-  const { data: products, isLoading, error } = useQuery('products', fetchProducts);
+  const { data, isLoading, error } = useQuery<ProductPage>(
+    ['product-discovery', searchTerm, supplierId, minPrice, maxPrice, page],
+    async ({ signal }) => {
+      const { data } = await axios.get(`${api.baseURL}${api.endpoints.products}/discover`, {
+        signal,
+        params: {
+          search: searchTerm || undefined,
+          supplierId: supplierId || undefined,
+          minPrice: minPrice || undefined,
+          maxPrice: maxPrice || undefined,
+          page,
+          pageSize: 8
+        }
+      });
+      return data;
+    }
+  );
+  const { data: suppliers, error: supplierError } = useQuery<Supplier[]>('suppliers', async ({ signal }) => {
+    const { data } = await axios.get(`${api.baseURL}${api.endpoints.suppliers}`, { signal });
+    return data;
+  });
   const { darkMode } = useTheme();
 
-  const filteredProducts = products?.filter(product => 
-    product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    product.description.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const clearFilters = () => {
+    setSearchTerm('');
+    setSupplierId('');
+    setMinPrice('');
+    setMaxPrice('');
+    setPage(1);
+  };
 
   const handleQuantityChange = (productId: number, change: number) => {
     setQuantities(prev => ({
@@ -58,28 +92,6 @@ export default function Products() {
     setShowModal(true);
   };
 
-  if (isLoading) {
-    return (
-      <div className={`min-h-screen ${darkMode ? 'bg-dark' : 'bg-gray-100'} pt-20 px-4 transition-colors duration-300`}>
-        <div className="max-w-7xl mx-auto">
-          <div className="flex justify-center items-center h-64">
-            <div className="animate-spin rounded-full h-32 w-32 border-t-2 border-b-2 border-primary"></div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className={`min-h-screen ${darkMode ? 'bg-dark' : 'bg-gray-100'} pt-20 px-4 transition-colors duration-300`}>
-        <div className="max-w-7xl mx-auto">
-          <div className="text-red-500 text-center">Failed to fetch products</div>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className={`min-h-screen ${darkMode ? 'bg-dark' : 'bg-gray-100'} pt-20 pb-16 px-4 transition-colors duration-300`}>
       <div className="max-w-7xl mx-auto">
@@ -91,7 +103,7 @@ export default function Products() {
               type="text"
               placeholder="Search products..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
               className={`w-full px-4 py-2 ${darkMode ? 'bg-gray-800 text-light border-gray-700' : 'bg-white text-gray-800 border-gray-300'} rounded-lg border focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-colors duration-300`}
               aria-label="Search products"
             />
@@ -108,8 +120,39 @@ export default function Products() {
             </svg>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <label className={darkMode ? 'text-light' : 'text-gray-800'}>
+              Supplier
+              <select aria-label="Supplier" value={supplierId} onChange={e => { setSupplierId(e.target.value); setPage(1); }}
+                className={`mt-1 w-full px-3 py-2 rounded-lg border ${darkMode ? 'bg-gray-800 text-light border-gray-700' : 'bg-white text-gray-800 border-gray-300'}`}>
+                <option value="">All suppliers</option>
+                {suppliers?.map(supplier => <option key={supplier.supplierId} value={supplier.supplierId}>{supplier.name}</option>)}
+              </select>
+            </label>
+            <label className={darkMode ? 'text-light' : 'text-gray-800'}>
+              Minimum price
+              <input aria-label="Minimum price" type="number" min="0" step="0.01" value={minPrice}
+                onChange={e => { setMinPrice(e.target.value); setPage(1); }}
+                className={`mt-1 w-full px-3 py-2 rounded-lg border ${darkMode ? 'bg-gray-800 text-light border-gray-700' : 'bg-white text-gray-800 border-gray-300'}`} />
+            </label>
+            <label className={darkMode ? 'text-light' : 'text-gray-800'}>
+              Maximum price
+              <input aria-label="Maximum price" type="number" min="0" step="0.01" value={maxPrice}
+                onChange={e => { setMaxPrice(e.target.value); setPage(1); }}
+                className={`mt-1 w-full px-3 py-2 rounded-lg border ${darkMode ? 'bg-gray-800 text-light border-gray-700' : 'bg-white text-gray-800 border-gray-300'}`} />
+            </label>
+            <button onClick={clearFilters} className="self-end px-4 py-2 rounded-lg bg-primary text-white hover:bg-accent">
+              Clear filters
+            </button>
+          </div>
+          {Boolean(supplierError) && <p role="alert" className="text-red-500">Failed to fetch suppliers</p>}
+          {isLoading && <p role="status" className={darkMode ? 'text-light' : 'text-gray-800'}>Loading products...</p>}
+          {Boolean(error) && <p role="alert" className="text-red-500">Failed to fetch products</p>}
+          {data && <p role="status" className={darkMode ? 'text-light' : 'text-gray-800'}>
+            {data.total === 0 ? 'No products match your filters.' : `${data.total} products found`}
+          </p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-            {filteredProducts?.map(product => (
+            {data?.products.map(product => (
               <div key={product.productId} className={`${darkMode ? 'bg-gray-800' : 'bg-white'} rounded-lg overflow-hidden shadow-lg transform transition-all duration-300 hover:scale-105 hover:shadow-[0_0_25px_rgba(118,184,82,0.3)] flex flex-col`}>
                 <div 
                   className={`relative h-56 ${darkMode ? 'bg-gradient-to-t from-gray-700 to-gray-800' : 'bg-gradient-to-t from-gray-100 to-white'} transition-colors duration-300 cursor-pointer`}
@@ -187,6 +230,15 @@ export default function Products() {
               </div>
             ))}
           </div>
+          {data && data.total > data.pageSize && (
+            <nav aria-label="Product pages" className="flex items-center justify-center gap-4">
+              <button onClick={() => setPage(current => current - 1)} disabled={page === 1}
+                className="px-4 py-2 rounded bg-primary text-white disabled:opacity-50">Previous</button>
+              <span className={darkMode ? 'text-light' : 'text-gray-800'}>Page {page} of {Math.ceil(data.total / data.pageSize)}</span>
+              <button onClick={() => setPage(current => current + 1)} disabled={page * data.pageSize >= data.total}
+                className="px-4 py-2 rounded bg-primary text-white disabled:opacity-50">Next</button>
+            </nav>
+          )}
         </div>
       </div>
 
