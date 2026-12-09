@@ -1,23 +1,12 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import axios from 'axios';
 import { api } from '../../../api/config';
 import { useTheme } from '../../../context/ThemeContext';
+import type { Product } from './catalog';
 
 interface Supplier {
   supplierId: number;
   name: string;
-}
-
-interface Product {
-  productId: number;
-  supplierId: number;
-  name: string;
-  description: string;
-  price: number;
-  sku: string;
-  unit: string;
-  imgName: string;
-  discount?: number;
 }
 
 interface ProductFormProps {
@@ -29,6 +18,7 @@ interface ProductFormProps {
 
 export default function ProductForm({ product, suppliers, onClose, onSave }: ProductFormProps) {
   const { darkMode } = useTheme();
+  const categoryId = useId();
   const [formData, setFormData] = useState<Partial<Product>>(
     product || {
       name: '',
@@ -44,10 +34,11 @@ export default function ProductForm({ product, suppliers, onClose, onSave }: Pro
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const payload = { ...formData, category: formData.category?.trim() || undefined };
       if (product) {
-        await axios.put(`${api.baseURL}${api.endpoints.products}/${product.productId}`, formData);
+        await axios.put(`${api.baseURL}${api.endpoints.products}/${product.productId}`, payload);
       } else {
-        await axios.post(`${api.baseURL}${api.endpoints.products}`, formData);
+        await axios.post(`${api.baseURL}${api.endpoints.products}`, payload);
       }
       onSave();
       onClose();
@@ -58,7 +49,7 @@ export default function ProductForm({ product, suppliers, onClose, onSave }: Pro
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-      <div className={`${darkMode ? 'bg-gray-800' : 'bg-white'} rounded-lg p-6 w-full max-w-md shadow-xl transition-colors duration-300`}>
+      <div className={`${darkMode ? 'bg-gray-800' : 'bg-white'} rounded-lg p-6 w-full max-w-md max-h-[90vh] overflow-y-auto shadow-xl transition-colors duration-300`}>
         <h2 className={`text-2xl font-bold ${darkMode ? 'text-light' : 'text-gray-800'} mb-4 transition-colors duration-300`}>
           {product ? 'Edit Product' : 'Add New Product'}
         </h2>
@@ -80,6 +71,16 @@ export default function ProductForm({ product, suppliers, onClose, onSave }: Pro
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
               className={`w-full px-3 py-2 ${darkMode ? 'bg-gray-700 text-light' : 'bg-gray-100 text-gray-800'} rounded transition-colors duration-300`}
               required
+            />
+          </div>
+          <div>
+            <label htmlFor={categoryId} className={`block ${darkMode ? 'text-light' : 'text-gray-700'} mb-1 transition-colors duration-300`}>Category (optional)</label>
+            <input
+              id={categoryId}
+              type="text"
+              value={formData.category ?? ''}
+              onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+              className={`w-full px-3 py-2 ${darkMode ? 'bg-gray-700 text-light' : 'bg-gray-100 text-gray-800'} rounded transition-colors duration-300`}
             />
           </div>
           <div>
