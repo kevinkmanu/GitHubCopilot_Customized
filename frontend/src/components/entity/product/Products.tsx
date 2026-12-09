@@ -1,38 +1,57 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import axios from 'axios';
 import { useQuery } from 'react-query';
 import { api } from '../../../api/config';
 import { useTheme } from '../../../context/ThemeContext';
+import { defaultCriteria, displayedPrice, findProducts, getPriceError, isOnSale, isSortOrder, sortOptions } from './catalog';
+import type { CatalogCriteria, Product } from './catalog';
 
-interface Product {
-  productId: number;
-  name: string;
-  description: string;
-  price: number;
-  imgName: string;
-  sku: string;
-  unit: string;
+interface Supplier {
   supplierId: number;
-  discount?: number;
+  name: string;
 }
 
+const pageSize = 24;
+
 const fetchProducts = async (): Promise<Product[]> => {
-  const { data } = await axios.get(`${api.baseURL}${api.endpoints.products}`);
+  const { data } = await axios.get<Product[]>(`${api.baseURL}${api.endpoints.products}`);
+  return data;
+};
+
+const fetchSuppliers = async (): Promise<Supplier[]> => {
+  const { data } = await axios.get<Supplier[]>(`${api.baseURL}${api.endpoints.suppliers}`);
   return data;
 };
 
 export default function Products() {
   const [quantities, setQuantities] = useState<Record<number, number>>({});
-  const [searchTerm, setSearchTerm] = useState('');
+  const [criteria, setCriteria] = useState(defaultCriteria);
+  const [visibleCount, setVisibleCount] = useState(pageSize);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [showModal, setShowModal] = useState(false);
   const { data: products, isLoading, error } = useQuery('products', fetchProducts);
+  const { data: suppliers, isError: supplierError } = useQuery('catalog-suppliers', fetchSuppliers);
   const { darkMode } = useTheme();
 
-  const filteredProducts = products?.filter(product => 
-    product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    product.description.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const categories = useMemo(() => [...new Set(
+    (products ?? []).flatMap(product => product.category ? [product.category] : [])
+  )].sort((a, b) => a.localeCompare(b)), [products]);
+  const supplierOptions = useMemo(() => {
+    const names = new Map(suppliers?.map(supplier => [supplier.supplierId, supplier.name]));
+    return [...new Set(products?.map(product => product.supplierId))].map(id => ({
+      id,
+      name: names.get(id) ?? `Supplier #${id}`
+    })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [products, suppliers]);
+  const results = useMemo(() => findProducts(products ?? [], criteria), [products, criteria]);
+  const priceError = getPriceError(criteria);
+  const updateCriteria = <K extends keyof CatalogCriteria,>(key: K, value: CatalogCriteria[K]) => {
+    setCriteria(previous => ({ ...previous, [key]: value }));
+    setVisibleCount(pageSize);
+  };
+  const controlClass = `w-full min-w-0 px-3 py-2 rounded-lg border focus:border-primary focus:ring-1 focus:ring-primary ${
+    darkMode ? 'bg-gray-800 text-light border-gray-600' : 'bg-white text-gray-800 border-gray-400'
+  }`;
 
   const handleQuantityChange = (productId: number, change: number) => {
     setQuantities(prev => ({
@@ -83,33 +102,71 @@ export default function Products() {
   return (
     <div className={`min-h-screen ${darkMode ? 'bg-dark' : 'bg-gray-100'} pt-20 pb-16 px-4 transition-colors duration-300`}>
       <div className="max-w-7xl mx-auto">
-        <div className="flex flex-col space-y-6">
+        <div className={`flex flex-col space-y-6 ${darkMode ? 'text-light' : 'text-gray-800'}`}>
           <h1 className={`text-3xl font-bold ${darkMode ? 'text-light' : 'text-gray-800'} transition-colors duration-300`}>Products</h1>
           
           <div className="relative">
             <input
-              type="text"
+              type="search"
               placeholder="Search products..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className={`w-full px-4 py-2 ${darkMode ? 'bg-gray-800 text-light border-gray-700' : 'bg-white text-gray-800 border-gray-300'} rounded-lg border focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-colors duration-300`}
+              value={criteria.search}
+              onChange={(e) => updateCriteria('search', e.target.value)}
+              className={controlClass}
               aria-label="Search products"
             />
-            <svg 
-              className={`absolute right-3 top-1/2 transform -translate-y-1/2 h-5 w-5 ${darkMode ? 'text-gray-400' : 'text-gray-500'} transition-colors duration-300`}
-              fill="none" 
-              strokeLinecap="round" 
-              strokeLinejoin="round" 
-              strokeWidth="2" 
-              viewBox="0 0 24 24" 
-              stroke="currentColor"
-            >
-              <path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-            </svg>
           </div>
 
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <label className="block min-w-0">
+              Category
+              <select className={controlClass} value={criteria.category} onChange={e => updateCriteria('category', e.target.value)}>
+                <option value="">All categories</option>
+                {categories.map(category => <option key={category}>{category}</option>)}
+              </select>
+            </label>
+            <label className="block min-w-0">
+              Supplier
+              <select className={controlClass} value={criteria.supplier} onChange={e => updateCriteria('supplier', e.target.value)}>
+                <option value="">All suppliers</option>
+                {supplierOptions.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>
+            <label className="block min-w-0">
+              Min price ($)
+              <input type="number" min="0" step="0.01" className={controlClass} value={criteria.minPrice}
+                aria-invalid={!!priceError} aria-describedby={priceError ? 'catalog-price-error' : undefined}
+                onChange={e => updateCriteria('minPrice', e.target.value)} />
+            </label>
+            <label className="block min-w-0">
+              Max price ($)
+              <input type="number" min="0" step="0.01" className={controlClass} value={criteria.maxPrice}
+                aria-invalid={!!priceError} aria-describedby={priceError ? 'catalog-price-error' : undefined}
+                onChange={e => updateCriteria('maxPrice', e.target.value)} />
+            </label>
+            <label className="col-span-2 block min-w-0 lg:col-span-1">
+              Sort by
+              <select className={controlClass} value={criteria.sort} onChange={e => {
+                if (isSortOrder(e.target.value)) updateCriteria('sort', e.target.value);
+              }}>
+                {Object.entries(sortOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            <label className="col-span-2 flex gap-2 items-center w-fit py-2">
+              <input type="checkbox" checked={criteria.saleOnly} onChange={e => updateCriteria('saleOnly', e.target.checked)} />
+              Sale items only
+            </label>
+          </div>
+          {supplierError && <p role="status">Supplier names are unavailable. You can still filter by supplier ID.</p>}
+          {priceError ? <p role="alert" id="catalog-price-error">{priceError}</p> : (
+            <p role="status">
+              {results.length === 0 ? 'No products found.' : results.length > visibleCount
+                ? `Showing ${visibleCount} of ${results.length} products`
+                : `${results.length} ${results.length === 1 ? 'product' : 'products'}`}
+            </p>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-            {filteredProducts?.map(product => (
+            {results.slice(0, visibleCount).map(product => (
               <div key={product.productId} className={`${darkMode ? 'bg-gray-800' : 'bg-white'} rounded-lg overflow-hidden shadow-lg transform transition-all duration-300 hover:scale-105 hover:shadow-[0_0_25px_rgba(118,184,82,0.3)] flex flex-col`}>
                 <div 
                   className={`relative h-56 ${darkMode ? 'bg-gradient-to-t from-gray-700 to-gray-800' : 'bg-gradient-to-t from-gray-100 to-white'} transition-colors duration-300 cursor-pointer`}
@@ -118,11 +175,12 @@ export default function Products() {
                   <img 
                     src={`/${product.imgName}`} 
                     alt={product.name}
+                    loading="lazy"
                     className="w-full h-full object-contain p-2"
                   />
-                  {product.discount && (
+                  {isOnSale(product) && (
                     <div className="absolute top-8 left-0 bg-primary text-white px-3 py-1 -rotate-90 transform -translate-x-5 shadow-md">
-                      {Math.round(product.discount * 100)}% OFF
+                      {Math.round((product.discount ?? 0) * 100)}% OFF
                     </div>
                   )}
                 </div>
@@ -132,10 +190,10 @@ export default function Products() {
                   <p className={`${darkMode ? 'text-gray-400' : 'text-gray-600'} mb-4 flex-grow transition-colors duration-300`}>{product.description}</p>
                   <div className="space-y-4 mt-auto">
                     <div className="flex justify-between items-center">
-                      {product.discount ? (
+                      {isOnSale(product) ? (
                         <div>
                           <span className="text-gray-500 line-through text-sm mr-2">${product.price.toFixed(2)}</span>
-                          <span className="text-primary text-xl font-bold">${(product.price * (1 - product.discount)).toFixed(2)}</span>
+                          <span className="text-primary text-xl font-bold">${displayedPrice(product).toFixed(2)}</span>
                         </div>
                       ) : (
                         <span className="text-primary text-xl font-bold">${product.price.toFixed(2)}</span>
@@ -187,6 +245,12 @@ export default function Products() {
               </div>
             ))}
           </div>
+          {results.length > visibleCount && (
+            <button type="button" onClick={() => setVisibleCount(count => count + pageSize)}
+              className="self-center px-4 py-2 rounded-lg bg-primary text-gray-900 hover:bg-accent">
+              Show more products
+            </button>
+          )}
         </div>
       </div>
 

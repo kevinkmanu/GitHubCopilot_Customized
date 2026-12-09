@@ -18,6 +18,9 @@
  *         description:
  *           type: string
  *           description: Detailed description of the product
+ *         category:
+ *           type: string
+ *           description: Optional category used to group products in the catalog
  *         price:
  *           type: number
  *           format: float
@@ -38,6 +41,7 @@ export interface Product {
     supplierId: number;
     name: string;
     description: string;
+    category?: string;
     price: number;
     sku: string;
     unit: string;

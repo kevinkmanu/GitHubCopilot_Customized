@@ -1,5 +1,11 @@
 # React + TypeScript + Vite
 
+## Product catalog
+
+At `/products`, search product names and descriptions, then narrow results by category, supplier, sale status, or the displayed price after discounts. Filters combine and can be removed independently. The catalog starts in its original order; shoppers can sort by name or displayed price and use **Show more products** for longer result sets. Admins can set or clear an optional category when editing a product.
+
+Run the catalog tests from the repository root with `npm run test:frontend`.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

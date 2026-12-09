@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { Navigate } from 'react-router-dom';
 import ProductForm from '../entity/product/ProductForm';
+import type { Product as CatalogProduct } from '../entity/product/catalog';
 import axios from 'axios';
 import { api } from '../../api/config';
 
@@ -15,17 +16,8 @@ interface Supplier {
   phone: string;
 }
 
-interface Product {
-  productId: number;
-  supplierId: number;
-  name: string;
-  description: string;
-  price: number;
-  sku: string;
-  unit: string;
-  imgName: string;
+interface Product extends CatalogProduct {
   supplier?: Supplier;
-  discount?: number;
 }
 
 type SortField = 'name' | 'price' | 'sku' | 'unit' | 'supplier';
