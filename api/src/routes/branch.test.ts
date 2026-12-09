@@ -1,16 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
-import express from 'express';
-import branchRouter, { resetBranches } from './branch';
+import app from '../app';
+import { resetBranches } from './branch';
 import { branches as seedBranches } from '../seedData';
-
-let app: express.Express;
 
 describe('Branch API', () => {
     beforeEach(() => {
-        app = express();
-        app.use(express.json());
-        app.use('/branches', branchRouter);
         resetBranches();
     });
 
@@ -25,13 +20,13 @@ describe('Branch API', () => {
             email: "edavis@octo.com",
             phone: "555-0203"
         };
-        const response = await request(app).post('/branches').send(newBranch);
+        const response = await request(app).post('/api/branches').send(newBranch);
         expect(response.status).toBe(201);
         expect(response.body).toEqual(newBranch);
     });
 
     it('should get all branches', async () => {
-        const response = await request(app).get('/branches');
+        const response = await request(app).get('/api/branches');
         expect(response.status).toBe(200);
         expect(response.body.length).toBe(seedBranches.length);
         response.body.forEach((branch: any, index: number) => {
@@ -40,7 +35,7 @@ describe('Branch API', () => {
     });
 
     it('should get a branch by ID', async () => {
-        const response = await request(app).get('/branches/1');
+        const response = await request(app).get('/api/branches/1');
         expect(response.status).toBe(200);
         expect(response.body).toEqual(seedBranches[0]);
     });
@@ -50,18 +45,18 @@ describe('Branch API', () => {
             ...seedBranches[0],
             name: 'Updated Downtown Branch'
         };
-        const response = await request(app).put('/branches/1').send(updatedBranch);
+        const response = await request(app).put('/api/branches/1').send(updatedBranch);
         expect(response.status).toBe(200);
         expect(response.body).toEqual(updatedBranch);
     });
 
     it('should delete a branch by ID', async () => {
-        const response = await request(app).delete('/branches/1');
+        const response = await request(app).delete('/api/branches/1');
         expect(response.status).toBe(204);
     });
 
     it('should return 404 for non-existing branch', async () => {
-        const response = await request(app).get('/branches/999');
+        const response = await request(app).get('/api/branches/999');
         expect(response.status).toBe(404);
     });
 });

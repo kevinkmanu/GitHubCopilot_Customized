@@ -1,0 +1,158 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      api: ${{ steps.filter.outputs.api }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      java: ${{ steps.filter.outputs.java == 'true' && steps.java.outputs.build-tool != '' }}
+      java-build-tool: ${{ steps.java.outputs.build-tool }}
+      java-dir: ${{ steps.java.outputs.dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            shared: &shared
+              - '.github/workflows/ci.yml'
+              - 'package.json'
+              - 'package-lock.json'
+            api:
+              - *shared
+              - 'api/**'
+            frontend:
+              - *shared
+              - 'frontend/**'
+            java:
+              - '.github/workflows/ci.yml'
+              - '**/pom.xml'
+              - '**/build.gradle'
+              - '**/build.gradle.kts'
+              - '**/*.java'
+      # JUnit runs only when a tracked Maven or Gradle project exists.
+      - name: Detect Java project
+        id: java
+        run: |
+          build_file=$(git ls-files -- ':(glob)**/pom.xml' ':(glob)**/build.gradle' ':(glob)**/build.gradle.kts' | head -n 1)
+          if [ -z "$build_file" ]; then
+            echo "No Maven or Gradle project found; skipping JUnit tests."
+            exit 0
+          fi
+          case "$build_file" in
+            *pom.xml) echo "build-tool=maven" >> "$GITHUB_OUTPUT" ;;
+            *) echo "build-tool=gradle" >> "$GITHUB_OUTPUT" ;;
+          esac
+          echo "dir=$(dirname "$build_file")" >> "$GITHUB_OUTPUT"
+
+  api-tests:
+    name: api-tests
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - id: test
+        run: npm run test --workspace=api -- --run --reporter=default --reporter=junit --outputFile.junit=test-results/junit.xml
+      - name: Publish API test report
+        if: ${{ !cancelled() && steps.test.outcome != 'skipped' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: dorny/test-reporter@v1
+        with:
+          name: API test report
+          path: api/test-results/junit.xml
+          reporter: java-junit
+      - run: npm run build --workspace=api
+
+  frontend-tests:
+    name: frontend-tests
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint --workspace=frontend
+      - id: test
+        run: npm run test --workspace=frontend -- --run --reporter=default --reporter=junit --outputFile.junit=test-results/junit.xml
+      - name: Publish frontend test report
+        if: ${{ !cancelled() && steps.test.outcome != 'skipped' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: dorny/test-reporter@v1
+        with:
+          name: Frontend test report
+          path: frontend/test-results/junit.xml
+          reporter: java-junit
+      - run: npm run build --workspace=frontend
+
+  java-tests:
+    name: java-tests
+    needs: changes
+    if: needs.changes.outputs.java == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: write
+    defaults:
+      run:
+        working-directory: ${{ needs.changes.outputs.java-dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: ${{ needs.changes.outputs.java-build-tool }}
+      - name: Run JUnit tests (Maven)
+        id: maven
+        if: needs.changes.outputs.java-build-tool == 'maven'
+        run: |
+          if [ -x ./mvnw ]; then ./mvnw -B verify; else mvn -B verify; fi
+      - name: Run JUnit tests (Gradle)
+        id: gradle
+        if: needs.changes.outputs.java-build-tool == 'gradle'
+        run: |
+          if [ -x ./gradlew ]; then ./gradlew test --no-daemon; else gradle test --no-daemon; fi
+      - name: Publish JUnit test report
+        if: ${{ !cancelled() && (steps.maven.outcome == 'success' || steps.maven.outcome == 'failure' || steps.gradle.outcome == 'success' || steps.gradle.outcome == 'failure') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: dorny/test-reporter@v1
+        with:
+          name: JUnit test report
+          working-directory: ${{ needs.changes.outputs.java-dir }}
+          path: target/surefire-reports/TEST-*.xml,build/test-results/test/*.xml
+          reporter: java-junit

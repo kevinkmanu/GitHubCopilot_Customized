@@ -46,3 +46,6 @@ jspm_packages/
 
 dist/
 coverage/
+
+# Test reports
+test-results/

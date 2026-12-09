@@ -11,7 +11,7 @@ This demo app can be used to show a number of Copilot features:
 - **Security**: 
   - Enable GHAS scans on the repo, and after finding a vulnerability, generate an autofix
   - Ask GitHub to find vulnerabilities in the code, then explain and fix them
-- **Actions**: generate Actions workflows for deploy/publish
+- **Actions**: generate Actions workflows for deploy/publish; see the [testing foundation](./actions-testing-demo.md)
 - **Infrastructure as Code**: generate Bicep or Terraform files for publishing
 - **Padawan (SWE Agent)**: You can also ask Copilot to code via Padawan for some of the above scenarios by logging issues and assigning them to Copilot
 
