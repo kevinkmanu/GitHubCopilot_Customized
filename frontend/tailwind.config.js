@@ -3,6 +3,8 @@ export default {
   content: [
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
+    "!./src/**/*.{test,spec}.{js,ts,jsx,tsx}",
+    "!./src/test/**",
   ],
   theme: {
     extend: {
